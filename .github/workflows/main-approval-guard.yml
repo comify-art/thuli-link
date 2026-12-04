@@ -1,0 +1,51 @@
+name: Main Approval Guard
+
+on:
+  pull_request:
+    branches: [main]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  require-owner-approval:
+    name: Require Owner Approval
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify owner approval on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr) {
+              core.setFailed('Pull request context is missing.');
+              return;
+            }
+
+            const { data: reviews } = await github.rest.pulls.listReviews({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+
+            const latestByUser = new Map();
+            for (const review of reviews) {
+              if (!review.user || review.state === 'COMMENTED') continue;
+              latestByUser.set(review.user.login, review);
+            }
+
+            const ownerApproved = Array.from(latestByUser.values()).some(
+              (review) =>
+                review.state === 'APPROVED' &&
+                (review.author_association === 'OWNER' ||
+                  review.user.login === context.repo.owner)
+            );
+
+            if (!ownerApproved) {
+              core.setFailed(
+                'Merge to main requires an APPROVED review from the repository owner.'
+              );
+            }

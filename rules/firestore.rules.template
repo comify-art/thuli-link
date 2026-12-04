@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Configure admin access using Firebase Auth Custom Claims,
+    // or replace with your project's admin check in your private app repo.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    // Public read for published blog posts; admin-only write
+    match /blog_posts/{postId} {
+      allow read: if resource.data.status == 'published' || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /blog_contents/{contentId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /media_items/{mediaId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Server-only outbound mail queue (written via Admin SDK in Cloud Functions)
+    match /mail/{mailId} {
+      allow read, write: if false;
+    }
+
+    // Server-only rate-limiting counters (written via Admin SDK in Cloud Functions)
+    match /rate_limits/{docId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
