@@ -187,8 +187,53 @@ function escapeIcsText(value: string): string {
         .replace(/\r\n|\n|\r/g, '\\n');
 }
 
+function wallClockInTimezoneToUtc(
+    year: number,
+    month: number,
+    day: number,
+    hours: number,
+    minutes: number,
+    timezone: string
+): Date {
+    const guessMs = Date.UTC(year, month - 1, day, hours, minutes, 0);
+    const formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+    });
+
+    const getOffsetMs = (utcMs: number): number => {
+        const parts = formatter.formatToParts(new Date(utcMs));
+        const map: Record<string, number> = {};
+        for (const p of parts) {
+            if (p.type !== 'literal') {
+                map[p.type] = Number(p.value);
+            }
+        }
+        const tzHour = map.hour === 24 ? 0 : map.hour;
+        const asUtcMs = Date.UTC(map.year, map.month - 1, map.day, tzHour, map.minute, map.second);
+        return asUtcMs - utcMs;
+    };
+
+    const offset1 = getOffsetMs(guessMs);
+    const candidateMs = guessMs - offset1;
+    const offset2 = getOffsetMs(candidateMs);
+    return new Date(guessMs - offset2);
+}
+
+function formatIcsUtc(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`;
+}
+
 /**
- * Builds an RFC 5545 `.ics` calendar invite attachment with an optional `VALARM` reminder.
+ * Builds an RFC 5545 `.ics` calendar invite attachment with UTC timestamps (avoiding
+ * `VTIMEZONE` compatibility issues across calendar clients) and an optional `VALARM` reminder.
  * Mirrors `CalendarEventOptions` from `@comify.art/thuli/integrations/calendar` without
  * introducing a cross-package dependency.
  */
@@ -204,15 +249,10 @@ export function buildIcsAttachment(options: CalendarInviteOptions): MailAttachme
     }
 
     const { hours, minutes } = parseEventTime(options.time);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const startLocal = `${year}${pad(month)}${pad(day)}T${pad(hours)}${pad(minutes)}00`;
+    const startUtc = wallClockInTimezoneToUtc(year, month, day, hours, minutes, timezone);
+    const endUtc = new Date(startUtc.getTime() + durationMinutes * 60000);
 
-    const startWall = new Date(Date.UTC(year, month - 1, day, hours, minutes));
-    const endWall = new Date(startWall.getTime() + durationMinutes * 60000);
-    const endLocal = `${endWall.getUTCFullYear()}${pad(endWall.getUTCMonth() + 1)}${pad(endWall.getUTCDate())}T${pad(endWall.getUTCHours())}${pad(endWall.getUTCMinutes())}00`;
-
-    const now = new Date();
-    const dtStamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+    const dtStamp = formatIcsUtc(new Date());
     const eventUid = sanitizeHeaderValue(
         options.uid || `evt-${Date.now()}-${Math.random().toString(36).slice(2, 9)}@thuli-link`
     );
@@ -226,8 +266,8 @@ export function buildIcsAttachment(options: CalendarInviteOptions): MailAttachme
         'BEGIN:VEVENT',
         `UID:${eventUid}`,
         `DTSTAMP:${dtStamp}`,
-        `DTSTART;TZID=${timezone}:${startLocal}`,
-        `DTEND;TZID=${timezone}:${endLocal}`,
+        `DTSTART:${formatIcsUtc(startUtc)}`,
+        `DTEND:${formatIcsUtc(endUtc)}`,
         `SUMMARY:${escapeIcsText(options.title)}`,
     ];
 
