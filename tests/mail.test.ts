@@ -68,9 +68,19 @@ describe('mail templates and ICS attachments', () => {
         expect(attachment.contentType).toBe('text/calendar; charset=utf-8; method=REQUEST');
         expect(attachment.content).toContain('BEGIN:VCALENDAR');
         expect(attachment.content).toContain('METHOD:REQUEST');
-        expect(attachment.content).toContain('DTSTART;TZID=America/Los_Angeles:20261210T090000');
-        expect(attachment.content).toContain('DTEND;TZID=America/Los_Angeles:20261210T110000');
+        expect(attachment.content).toContain('DTSTART:20261210T170000Z');
+        expect(attachment.content).toContain('DTEND:20261210T190000Z');
         expect(attachment.content).toContain('TRIGGER:-PT30M');
         expect(attachment.content).toContain('END:VCALENDAR');
+
+        const summer = buildIcsAttachment({
+            title: 'Summer Meetup',
+            date: '2026-07-10',
+            time: '9:00 AM',
+            durationMinutes: 60,
+            timezone: 'America/Los_Angeles',
+        });
+        expect(summer.content).toContain('DTSTART:20260710T160000Z');
+        expect(summer.content).toContain('DTEND:20260710T170000Z');
     });
 });
