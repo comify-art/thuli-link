@@ -1,6 +1,6 @@
 {
   "name": "@comify.art/thuli-link",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Reusable Firebase Cloud Functions v2, Admin SDK, form anti-spam, mail queue, and dynamic OG metadata utilities for @comify.art/thuli apps",
   "license": "Apache-2.0",
   "repository": {
