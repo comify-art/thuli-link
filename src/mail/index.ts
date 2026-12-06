@@ -48,17 +48,28 @@ export interface MailTemplateRendererOptions {
 
 export interface CalendarInviteOptions {
     filename?: string;
-    uid: string;
     title: string;
     description?: string;
     location?: string;
-    /** ISO 8601 UTC timestamp string (e.g. `2026-12-10T17:00:00Z`) or compact UTC (`20261210T170000Z`). */
-    startUtc: string;
-    /** ISO 8601 UTC timestamp string (e.g. `2026-12-10T19:00:00Z`) or compact UTC (`20261210T190000Z`). */
-    endUtc: string;
+    /** Local event date in `YYYY-MM-DD` format (mirrored with `@comify.art/thuli/integrations/calendar`). */
+    date: string;
+    /** Local start time, e.g. `"9:00 AM"` or `"14:00"` (default `"10:00 AM"`). */
+    time?: string;
+    /** Event duration in minutes (default `30`). */
+    durationMinutes?: number;
+    /** IANA timezone (default `"America/Los_Angeles"`). */
+    timezone?: string;
+    organizer?: {
+        name?: string;
+        email: string;
+    };
+    attendee?: {
+        name?: string;
+        email: string;
+    };
+    uid?: string;
     url?: string;
-    organizer?: { name: string; email: string };
-    attendee?: { name?: string; email: string };
+    method?: 'REQUEST' | 'PUBLISH';
     reminderMinutes?: number;
 }
 
@@ -144,46 +155,79 @@ export function createMailTemplateRenderer(options: MailTemplateRendererOptions)
     };
 }
 
-function toIcsUtc(value: string): string {
-    const compact = value.trim();
-    if (/^\d{8}T\d{6}Z$/.test(compact)) {
-        return compact;
+function parseEventTime(timeStr?: string): { hours: number; minutes: number } {
+    if (!timeStr) return { hours: 10, minutes: 0 };
+
+    const match12 = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (match12) {
+        let hours = parseInt(match12[1], 10);
+        const minutes = parseInt(match12[2], 10);
+        const meridiem = match12[3]?.toUpperCase();
+        if (meridiem === 'PM' && hours < 12) hours += 12;
+        if (meridiem === 'AM' && hours === 12) hours = 0;
+        return { hours, minutes };
     }
-    const parsed = new Date(compact);
-    if (Number.isNaN(parsed.getTime())) {
-        throw new Error(`Invalid UTC timestamp for ICS invite: "${value}".`);
+
+    const match24 = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (match24) {
+        return {
+            hours: parseInt(match24[1], 10),
+            minutes: parseInt(match24[2], 10),
+        };
     }
-    return parsed.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+
+    return { hours: 10, minutes: 0 };
 }
 
 function escapeIcsText(value: string): string {
     return value
         .replace(/\\/g, '\\\\')
-        .replace(/\r?\n/g, '\\n')
         .replace(/;/g, '\\;')
-        .replace(/,/g, '\\,');
+        .replace(/,/g, '\\,')
+        .replace(/\r\n|\n|\r/g, '\\n');
 }
 
 /**
  * Builds an RFC 5545 `.ics` calendar invite attachment with an optional `VALARM` reminder.
+ * Mirrors `CalendarEventOptions` from `@comify.art/thuli/integrations/calendar` without
+ * introducing a cross-package dependency.
  */
 export function buildIcsAttachment(options: CalendarInviteOptions): MailAttachment {
-    const dtStamp = toIcsUtc(new Date().toISOString());
-    const dtStart = toIcsUtc(options.startUtc);
-    const dtEnd = toIcsUtc(options.endUtc);
+    const durationMinutes = options.durationMinutes ?? 30;
+    const timezone = sanitizeHeaderValue(options.timezone ?? 'America/Los_Angeles');
+    const method = options.method ?? 'REQUEST';
     const reminderMinutes = options.reminderMinutes ?? 30;
+
+    const [year, month, day] = options.date.split('T')[0].split('-').map(Number);
+    if (!year || !month || !day) {
+        throw new Error(`Invalid event date for ICS invite: "${options.date}". Expected YYYY-MM-DD.`);
+    }
+
+    const { hours, minutes } = parseEventTime(options.time);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const startLocal = `${year}${pad(month)}${pad(day)}T${pad(hours)}${pad(minutes)}00`;
+
+    const startWall = new Date(Date.UTC(year, month - 1, day, hours, minutes));
+    const endWall = new Date(startWall.getTime() + durationMinutes * 60000);
+    const endLocal = `${endWall.getUTCFullYear()}${pad(endWall.getUTCMonth() + 1)}${pad(endWall.getUTCDate())}T${pad(endWall.getUTCHours())}${pad(endWall.getUTCMinutes())}00`;
+
+    const now = new Date();
+    const dtStamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+    const eventUid = sanitizeHeaderValue(
+        options.uid || `evt-${Date.now()}-${Math.random().toString(36).slice(2, 9)}@thuli-link`
+    );
 
     const lines: string[] = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
         'PRODID:-//comify.art//thuli-link//EN',
         'CALSCALE:GREGORIAN',
-        'METHOD:REQUEST',
+        `METHOD:${method}`,
         'BEGIN:VEVENT',
-        `UID:${sanitizeHeaderValue(options.uid)}`,
+        `UID:${eventUid}`,
         `DTSTAMP:${dtStamp}`,
-        `DTSTART:${dtStart}`,
-        `DTEND:${dtEnd}`,
+        `DTSTART;TZID=${timezone}:${startLocal}`,
+        `DTEND;TZID=${timezone}:${endLocal}`,
         `SUMMARY:${escapeIcsText(options.title)}`,
     ];
 
@@ -197,8 +241,11 @@ export function buildIcsAttachment(options: CalendarInviteOptions): MailAttachme
         lines.push(`URL:${sanitizeHeaderValue(options.url)}`);
     }
     if (options.organizer) {
+        const cn = options.organizer.name
+            ? `;CN="${escapeIcsText(options.organizer.name)}"`
+            : '';
         lines.push(
-            `ORGANIZER;CN="${escapeIcsText(options.organizer.name)}":mailto:${sanitizeHeaderValue(options.organizer.email)}`
+            `ORGANIZER${cn}:mailto:${sanitizeHeaderValue(options.organizer.email)}`
         );
     }
     if (options.attendee) {
@@ -222,10 +269,11 @@ export function buildIcsAttachment(options: CalendarInviteOptions): MailAttachme
 
     lines.push('STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR');
 
+    const defaultSlug = options.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event';
     return {
-        filename: sanitizeHeaderValue(options.filename ?? 'event.ics'),
+        filename: sanitizeHeaderValue(options.filename ?? `${defaultSlug}.ics`),
         content: `${lines.join('\r\n')}\r\n`,
-        contentType: 'text/calendar; charset=utf-8; method=REQUEST',
+        contentType: `text/calendar; charset=utf-8; method=${method}`,
     };
 }
 
