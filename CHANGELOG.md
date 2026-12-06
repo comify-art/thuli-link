@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Fixed `buildIcsAttachment` to convert `(date, time, timezone)` into exact UTC (`YYYYMMDDTHHMMSSZ`) timestamps via `Intl.DateTimeFormat` for full RFC 5545 compatibility across calendar clients.
+- Added Dependabot configuration and `npm audit --audit-level=high` check to CI.
+
 ## 1.1.0
 
 - Added `createMailTemplateRenderer` to `@comify.art/thuli-link/mail` for Markdown `.md` email templates with YAML frontmatter `subject` and `{{variable}}` substitution.

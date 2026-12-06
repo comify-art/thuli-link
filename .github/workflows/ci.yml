@@ -35,3 +35,6 @@ jobs:
 
       - name: Dry-run package tarball
         run: npm pack --dry-run
+
+      - name: Security Audit (high+)
+        run: npm audit --audit-level=high
