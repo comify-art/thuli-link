@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+- Added `EventStatus`, `AttendanceStatus`, `EventRecord`, and `EventRegistrationRecord` contracts to `@comify.art/thuli-link/contracts`.
+- Added `@comify.art/thuli-link/events` (`resolveEventById` for dynamic Firestore event lookup with fallback, and `eventToCalendarOptions` for `.ics` invite generation).
+
 ## 1.1.1
 
 - Fixed `buildIcsAttachment` to convert `(date, time, timezone)` into exact UTC (`YYYYMMDDTHHMMSSZ`) timestamps via `Intl.DateTimeFormat` for full RFC 5545 compatibility across calendar clients.
