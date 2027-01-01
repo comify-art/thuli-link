@@ -1,8 +1,10 @@
 # Changelog
 
-## 1.3.0
+## 1.4.0
 
 - Added optional `<name>.html` template rendering to `createMailTemplateRenderer` in `@comify.art/thuli-link/mail` (`{{var}}` HTML-escaped, `{{{raw}}}` unescaped).
+
+## 1.3.0
 - Added dynamic DB-backed email template engine to `@comify.art/thuli-link/mail`: `renderEmailFromDoc`, `renderMobileSafeEmailLayout`, `renderTemplateString`, `extractTemplateParams`, `validateTemplateParams`, `escapeEmailHtml`, `DEFAULT_EMAIL_THEME`, and `FirestoreEmailTemplateStore` (`EmailTemplateDoc`, `EmailThemeConfig`).
 
 ## 1.2.0
