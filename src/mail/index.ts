@@ -7,6 +7,27 @@ import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import * as nodemailer from 'nodemailer';
 import { sanitizeHeaderValue } from '../forms/index.js';
 
+export {
+    DEFAULT_EMAIL_THEME,
+    escapeHtml as escapeEmailHtml,
+    extractTemplateParams,
+    validateTemplateParams,
+    renderTemplateString,
+    renderMobileSafeEmailLayout,
+    renderEmailFromDoc,
+    FirestoreEmailTemplateStore,
+    type EmailTemplateCategory,
+    type EmailTemplateLayout,
+    type EmailTemplateDoc,
+    type EmailTemplateListItem,
+    type EmailTemplateRevision,
+    type EmailThemeConfig,
+    type RenderedEmailTemplateResult,
+    type RenderLayoutOptions,
+    type TemplateActor,
+    type FirestoreTemplateStoreOptions,
+} from './templatesEngine.js';
+
 export interface MailAttachment {
     filename: string;
     content: string;
