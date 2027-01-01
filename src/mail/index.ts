@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import path from 'path';
 import { FieldValue } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
@@ -61,6 +61,7 @@ export interface QueuedMailHandlerOptions {
 export interface RenderedMailTemplate {
     subject: string;
     text: string;
+    html?: string;
 }
 
 export interface MailTemplateRendererOptions {
@@ -97,6 +98,7 @@ export interface CalendarInviteOptions {
 interface ParsedTemplate {
     subjectTemplate: string;
     bodyTemplate: string;
+    htmlTemplate?: string;
 }
 
 function stripWrappingQuotes(value: string): string {
@@ -110,8 +112,23 @@ function stripWrappingQuotes(value: string): string {
     return trimmed;
 }
 
+function escapeHtmlValue(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function substituteTemplateVars(template: string, vars: Record<string, string>): string {
     return template.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => vars[key] ?? '');
+}
+
+function substituteHtmlTemplateVars(template: string, vars: Record<string, string>): string {
+    return template
+        .replace(/\{\{\{(\w+)\}\}\}/g, (_match, key: string) => vars[key] ?? '')
+        .replace(/\{\{(\w+)\}\}/g, (_match, key: string) => escapeHtmlValue(vars[key] ?? ''));
 }
 
 /**
@@ -157,7 +174,12 @@ export function createMailTemplateRenderer(options: MailTemplateRendererOptions)
             throw new Error(`Mail template "${templateName}" is missing a subject in frontmatter.`);
         }
 
-        const parsed = { subjectTemplate, bodyTemplate };
+        const htmlPath = path.join(options.templatesDir, `${templateName}.html`);
+        const htmlTemplate = existsSync(htmlPath)
+            ? readFileSync(htmlPath, 'utf8').replace(/\r\n/g, '\n').trim()
+            : undefined;
+
+        const parsed = { subjectTemplate, bodyTemplate, htmlTemplate };
         cache.set(templateName, parsed);
         return parsed;
     }
@@ -166,13 +188,16 @@ export function createMailTemplateRenderer(options: MailTemplateRendererOptions)
         templateName: string,
         vars: Record<string, string>
     ): RenderedMailTemplate {
-        const { subjectTemplate, bodyTemplate } = loadTemplate(templateName);
+        const { subjectTemplate, bodyTemplate, htmlTemplate } = loadTemplate(templateName);
         const subject = sanitizeHeaderValue(substituteTemplateVars(subjectTemplate, vars));
         const text = substituteTemplateVars(bodyTemplate, vars)
             .replace(/\n{3,}/g, '\n\n')
             .trim();
+        const html = htmlTemplate
+            ? substituteHtmlTemplateVars(htmlTemplate, vars)
+            : undefined;
 
-        return { subject, text };
+        return html !== undefined ? { subject, text, html } : { subject, text };
     };
 }
 
