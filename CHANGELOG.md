@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Added dynamic DB-backed email template engine to `@comify.art/thuli-link/mail`: `renderEmailFromDoc`, `renderMobileSafeEmailLayout`, `renderTemplateString`, `extractTemplateParams`, `validateTemplateParams`, `escapeEmailHtml`, `DEFAULT_EMAIL_THEME`, and `FirestoreEmailTemplateStore` (`EmailTemplateDoc`, `EmailThemeConfig`).
+
 ## 1.2.0
 
 - Added `EventStatus`, `AttendanceStatus`, `EventRecord`, and `EventRegistrationRecord` contracts to `@comify.art/thuli-link/contracts`.

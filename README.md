@@ -10,7 +10,7 @@ Backend Firebase Cloud Functions v2, Admin SDK, anti-spam form gateway, outbound
 | :--- | :--- | :--- |
 | `@comify.art/thuli-link/contracts` | Browser & Node.js | Zero-dependency `CONTRACT_VERSION`, `FormGuardPayload`, `isValidEmail`, `isLikelyGibberishText` |
 | `@comify.art/thuli-link/forms` | Node.js (Cloud Functions v2) | `createFormHandler`, `runSubmissionGuards`, `checkRateLimit` (salted IP hash + TTL), `sanitizeHeaderValue` |
-| `@comify.art/thuli-link/mail` | Node.js (Cloud Functions v2) | `createQueuedMailHandler` (`onDocumentCreated` SMTP worker with `delivery.state` tracking) |
+| `@comify.art/thuli-link/mail` | Node.js (Cloud Functions v2) | `createQueuedMailHandler` (`onDocumentCreated` SMTP worker with `delivery.state` tracking), `createMailTemplateRenderer`, `renderEmailFromDoc`, `renderMobileSafeEmailLayout`, `FirestoreEmailTemplateStore`, `escapeEmailHtml`, `validateTemplateParams` |
 | `@comify.art/thuli-link/meta` | Node.js (Cloud Functions v2) | `createDynamicMetaRenderer`, `injectMetaTags`, `escapeHtml` |
 
 ## Installation
