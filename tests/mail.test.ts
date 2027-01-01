@@ -83,4 +83,31 @@ describe('mail templates and ICS attachments', () => {
         expect(summer.content).toContain('DTSTART:20260710T160000Z');
         expect(summer.content).toContain('DTEND:20260710T170000Z');
     });
+
+    it('renders optional .html template alongside .md with HTML escaping', () => {
+        const dir = mkdtempSync(path.join(tmpdir(), 'thuli-link-mail-'));
+        tempDirs.push(dir);
+        writeFileSync(
+            path.join(dir, 'welcome.md'),
+            '---\nsubject: "Welcome {{name}}"\n---\nHello {{name}}',
+            'utf8'
+        );
+        writeFileSync(
+            path.join(dir, 'welcome.html'),
+            '<div><h1>Hello {{name}}</h1>{{{cta}}}</div>',
+            'utf8'
+        );
+
+        const render = createMailTemplateRenderer({ templatesDir: dir });
+        const rendered = render('welcome', {
+            name: 'Ada <Admin>',
+            cta: '<a href="https://example.com">Open</a>',
+        });
+
+        expect(rendered.subject).toBe('Welcome Ada <Admin>');
+        expect(rendered.text).toBe('Hello Ada <Admin>');
+        expect(rendered.html).toBe(
+            '<div><h1>Hello Ada &lt;Admin&gt;</h1><a href="https://example.com">Open</a></div>'
+        );
+    });
 });
